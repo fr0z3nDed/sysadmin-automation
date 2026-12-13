@@ -240,7 +240,7 @@ def main():
     if args.telegram:
         token = os.environ.get("TELEGRAM_BOT_TOKEN")
         chat_id = os.environ.get("TELEGRAM_CHAT_ID")
-        
+
         if not token or not chat_id:
             print("Ошибка: TELEGRAM_BOT_TOKEN и TELEGRAM_CHAT_ID не установлены")
         else:
@@ -248,11 +248,11 @@ def main():
             if send_telegram_message(token, chat_id, summary):
                 if not args.quiet:
                     print("[OK] Сообщение отправлено в Telegram")
-                
-                if args.send_file:
-                    if send_telegram_file(token, chat_id, str(json_path), "JSON-отчёт"):
-                        if not args.quiet:
-                            print("[OK] Файл отправлен в Telegram")
+
+                if args.send_file and send_telegram_file(
+                    token, chat_id, str(json_path), "JSON-отчёт"
+                ) and not args.quiet:
+                    print("[OK] Файл отправлен в Telegram")
             else:
                 print("Не удалось отправить сообщение в Telegram")
 
