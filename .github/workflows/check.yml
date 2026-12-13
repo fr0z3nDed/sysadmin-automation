@@ -24,3 +24,8 @@ jobs:
       env:
         PYTHONIOENCODING: utf-8
         PYTHONUTF8: "1"
+    - name: Сохранить отчёт как артефакт
+      uses: actions/upload-artifact@v4
+      with:
+        name: system-report
+        path: reports/*.json
