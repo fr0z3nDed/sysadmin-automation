@@ -1,10 +1,13 @@
-"""Скрипт для сбора информации о дисках и процессах."""
+"""Скрипт для сбора информации о дисках и процессах с отправкой в Telegram."""
 import argparse
 import json
+import os
 import shutil
 import subprocess
 from datetime import datetime
 from pathlib import Path
+
+import requests
 
 
 def get_disks():
@@ -117,6 +120,60 @@ def save_html(report, out_file):
     out_file.write_text(html, encoding="utf-8")
 
 
+def send_telegram_message(token, chat_id, text):
+    """Отправляет текстовое сообщение в Telegram."""
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    payload = {
+        "chat_id": chat_id,
+        "text": text,
+        "parse_mode": "HTML",
+    }
+    try:
+        response = requests.post(url, json=payload, timeout=10)
+        response.raise_for_status()
+        return True
+    except requests.RequestException as e:
+        print(f"Ошибка отправки в Telegram: {e}")
+        return False
+
+
+def send_telegram_file(token, chat_id, file_path, caption=""):
+    """Отправляет файл в Telegram."""
+    url = f"https://api.telegram.org/bot{token}/sendDocument"
+    try:
+        with open(file_path, "rb") as f:
+            files = {"document": f}
+            data = {"chat_id": chat_id, "caption": caption}
+            response = requests.post(url, data=data, files=files, timeout=30)
+            response.raise_for_status()
+        return True
+    except requests.RequestException as e:
+        print(f"Ошибка отправки файла в Telegram: {e}")
+        return False
+
+
+def build_telegram_summary(report):
+    """Формирует краткую сводку для Telegram."""
+    lines = [
+        f"<b>❄️ Отчёт системы: {report['host']}</b>",
+        f"Время: {report['timestamp']}",
+        "",
+        "<b>Диски:</b>",
+    ]
+    for d in report["disks"]:
+        status = "⚠️" if d["free_percent"] < 15 else "✅"
+        lines.append(
+            f"{status} {d['drive']}: {d['free_gb']} ГБ свободно ({d['free_percent']}%)"
+        )
+    
+    lines.append("")
+    lines.append("<b>Топ процессов:</b>")
+    for p in report["top_processes"][:5]:
+        lines.append(f"• {p.get('Name','?')} — {p.get('MemoryMB','?')} МБ")
+    
+    return "\n".join(lines)
+
+
 def print_console(report):
     """Выводит краткую сводку в консоль."""
     print("Запускаю сбор данных...")
@@ -149,6 +206,14 @@ def parse_args():
         "--quiet", action="store_true",
         help="Не печатать сводку в консоль",
     )
+    parser.add_argument(
+        "--telegram", action="store_true",
+        help="Отправить отчёт в Telegram",
+    )
+    parser.add_argument(
+        "--send-file", action="store_true",
+        help="Отправить JSON-файл в Telegram (вместе с сообщением)",
+    )
     return parser.parse_args()
 
 
@@ -157,6 +222,7 @@ def main():
     args = parse_args()
     report = build_report(args.top)
 
+    # Сохраняем JSON
     json_path = args.json or Path(
         f"reports/report_{datetime.now():%Y%m%d_%H%M%S}.json"
     )
@@ -164,12 +230,34 @@ def main():
     if not args.quiet:
         print(f"[OK] JSON сохранён: {json_path}")
 
+    # Сохраняем HTML
     if args.html:
         save_html(report, args.html)
         if not args.quiet:
             print(f"[OK] HTML сохранён: {args.html}")
 
-    if not args.quiet:
+    # Отправляем в Telegram
+    if args.telegram:
+        token = os.environ.get("TELEGRAM_BOT_TOKEN")
+        chat_id = os.environ.get("TELEGRAM_CHAT_ID")
+        
+        if not token or not chat_id:
+            print("Ошибка: TELEGRAM_BOT_TOKEN и TELEGRAM_CHAT_ID не установлены")
+        else:
+            summary = build_telegram_summary(report)
+            if send_telegram_message(token, chat_id, summary):
+                if not args.quiet:
+                    print("[OK] Сообщение отправлено в Telegram")
+                
+                if args.send_file:
+                    if send_telegram_file(token, chat_id, str(json_path), "JSON-отчёт"):
+                        if not args.quiet:
+                            print("[OK] Файл отправлен в Telegram")
+            else:
+                print("Не удалось отправить сообщение в Telegram")
+
+    # Вывод в консоль
+    if not args.quiet and not args.telegram:
         print_console(report)
 
 

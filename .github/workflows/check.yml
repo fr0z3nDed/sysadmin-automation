@@ -21,20 +21,23 @@ jobs:
       uses: actions/setup-python@v6
       with:
         python-version: '3.12'
-        
-    - name: Установить ruff
-      run: pip install ruff
+    
+    - name: Установить зависимости
+      run: pip install ruff requests
     
     - name: Проверить код линтером
       run: ruff check freeze_report.py
-          
-    - name: Run freeze_report.py
-      run: python freeze_report.py
+    
+    - name: Запустить скрипт и отправить в Telegram
+      run: py freeze_report.py --telegram --send-file
       env:
+        TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         PYTHONIOENCODING: utf-8
         PYTHONUTF8: "1"
+    
     - name: Сохранить отчёт как артефакт
-      uses: actions/upload-artifact@v6
+      uses: actions/upload-artifact@v5
       with:
         name: system-report
         path: reports/*.json
